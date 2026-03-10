@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your Progress Habit Tracker</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+font-family:'Poppins',sans-serif;
+background:linear-gradient(135deg,#020617,#0f172a,#1e293b);
+color:white;
+text-align:center;
+margin:0;
+padding:20px;
+}
+
+body::before{
+content:"";
+position:fixed;
+width:500px;
+height:500px;
+background:#38bdf8;
+filter:blur(200px);
+top:-200px;
+left:-200px;
+opacity:0.25;
+z-index:-1;
+}
+
+body::after{
+content:"";
+position:fixed;
+width:500px;
+height:500px;
+background:#22c55e;
+filter:blur(200px);
+bottom:-200px;
+right:-200px;
+opacity:0.25;
+z-index:-1;
+}
+
+h1{
+font-size:40px;
+color:#38bdf8;
+}
+
+.subtitle{
+opacity:0.7;
+margin-bottom:20px;
+}
+
+.dashboard{
+display:flex;
+justify-content:center;
+gap:20px;
+flex-wrap:wrap;
+margin-bottom:20px;
+}
+
+.card{
+background:linear-gradient(135deg,#1e293b,#334155);
+padding:20px;
+border-radius:14px;
+width:170px;
+box-shadow:0 10px 25px rgba(0,0,0,0.4);
+}
+
+table{
+margin:auto;
+border-collapse:collapse;
+background:#1e293b;
+}
+
+th{
+background:#334155;
+}
+
+td,th{
+border:1px solid #555;
+padding:6px;
+}
+
+.cell{
+cursor:pointer;
+}
+
+.done{
+background:#22c55e;
+}
+
+.today{
+background:#334155;
+}
+
+.progressBar{
+width:120px;
+height:12px;
+background:#333;
+border-radius:6px;
+overflow:hidden;
+}
+
+.progressFill{
+height:100%;
+background:linear-gradient(90deg,#22c55e,#4ade80);
+}
+
+button{
+background:#38bdf8;
+border:none;
+padding:8px 12px;
+border-radius:8px;
+cursor:pointer;
+margin:5px;
+}
+
+.deleteBtn{
+background:red;
+color:white;
+}
+
+input{
+padding:8px;
+border-radius:8px;
+border:none;
+}
+
+canvas{
+background:white;
+margin-top:30px;
+border-radius:10px;
+}
+
+.calendarGrid{
+display:grid;
+grid-template-columns:repeat(7,100px);
+gap:6px;
+justify-content:center;
+margin-top:30px;
+}
+
+.dayBox{
+background:#1e293b;
+padding:10px;
+border-radius:8px;
+font-size:12px;
+}
+
+.dayBox.active{
+background:#22c55e;
+color:black;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>YOUR PROGRESS</h1>
+<div class="subtitle">Build discipline in studies, sports and life</div>
+
+<div id="quote"></div>
+
+<div class="dashboard">
+
+<div class="card">
+<h3>Today</h3>
+<p id="todayProgress">0%</p>
+</div>
+
+<div class="card">
+<h3>Total Habits</h3>
+<p id="totalHabits">0</p>
+</div>
+
+<div class="card">
+<h3>Best Streak</h3>
+<p id="bestStreak">0</p>
+</div>
+
+</div>
+
+<input id="habitInput" placeholder="Enter Habit">
+<button onclick="addHabit()">Add Habit</button>
+
+<table id="habitTable"></table>
+
+<canvas id="chart" width="600" height="300"></canvas>
+
+<h2>Consistency Calendar</h2>
+
+<div class="calendarGrid" id="heatmap"></div>
+
+<script>
+
+let habits = JSON.parse(localStorage.getItem("habitsUltra")) || []
+
+const today = new Date()
+const month = today.getMonth()
+const year = today.getFullYear()
+const todayDate = today.getDate()
+
+const daysInMonth = new Date(year, month+1, 0).getDate()
+
+const dayNames=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]
+
+const quotes=[
+"Discipline beats motivation.",
+"Champions train every day.",
+"Small habits create big success.",
+"Consistency builds winners."
+]
+
+document.getElementById("quote").innerText=
+quotes[Math.floor(Math.random()*quotes.length)]
+
+function render(){
+
+let table=document.getElementById("habitTable")
+
+let header="<tr><th>Habit</th>"
+
+for(let d=1; d<=daysInMonth; d++){
+
+let date=new Date(year,month,d)
+let day=dayNames[date.getDay()]
+
+header+=`<th>${day}<br>${d}</th>`
+
+}
+
+header+="<th>Progress</th><th>Streak</th><th>Highest</th><th>Delete</th></tr>"
+
+table.innerHTML=header
+
+habits.forEach((habit,hindex)=>{
+
+let row="<tr>"
+
+row+="<td>"+habit.name+"</td>"
+
+let doneCount=0
+
+for(let i=0;i<daysInMonth;i++){
+
+let done=habit.days[i]?"done":""
+
+if(habit.days[i]) doneCount++
+
+row+=`<td class="cell ${done}" onclick="toggle(${hindex},${i})"></td>`
+
+}
+
+let percent=Math.round(doneCount/daysInMonth*100)
+
+row+=`
+<td>
+<div class="progressBar">
+<div class="progressFill" style="width:${percent}%"></div>
+</div>
+${percent}%
+</td>
+`
+
+row+=`<td>${calculateStreak(habit.days)}</td>`
+row+=`<td>${highestStreak(habit.days)}</td>`
+
+row+=`<td><button class="deleteBtn" onclick="deleteHabit(${hindex})">X</button></td>`
+
+row+="</tr>"
+
+table.innerHTML+=row
+
+})
+
+updateDashboard()
+renderHeatmap()
+
+}
+
+function calculateStreak(days){
+
+let streak=0
+
+for(let i=todayDate-1;i>=0;i--){
+
+if(days[i]) streak++
+else break
+
+}
+
+return streak
+
+}
+
+function highestStreak(days){
+
+let current=0
+let best=0
+
+days.forEach(d=>{
+
+if(d){
+current++
+if(current>best) best=current
+}
+else current=0
+
+})
+
+return best
+
+}
+
+function updateDashboard(){
+
+document.getElementById("totalHabits").innerText=habits.length
+
+let done=0
+
+habits.forEach(h=>{
+if(h.days[todayDate-1]) done++
+})
+
+let percent= habits.length? Math.round(done/habits.length*100):0
+
+document.getElementById("todayProgress").innerText=percent+"%"
+
+let best=0
+
+habits.forEach(h=>{
+let s=highestStreak(h.days)
+if(s>best) best=s
+})
+
+document.getElementById("bestStreak").innerText=best
+
+}
+
+function addHabit(){
+
+let name=document.getElementById("habitInput").value
+
+if(name==="") return
+
+habits.push({
+name:name,
+days:Array(daysInMonth).fill(false)
+})
+
+document.getElementById("habitInput").value=""
+
+save()
+
+}
+
+function toggle(h,d){
+
+habits[h].days[d]=!habits[h].days[d]
+
+save()
+
+}
+
+function deleteHabit(index){
+
+habits.splice(index,1)
+
+save()
+
+}
+
+function save(){
+
+localStorage.setItem("habitsUltra",JSON.stringify(habits))
+
+render()
+
+}
+
+function renderHeatmap(){
+
+let heat=document.getElementById("heatmap")
+
+heat.innerHTML=""
+
+for(let i=1;i<=daysInMonth;i++){
+
+let box=document.createElement("div")
+
+box.className="dayBox"
+
+let completed=false
+
+habits.forEach(h=>{
+if(h.days[i-1]) completed=true
+})
+
+if(completed) box.classList.add("active")
+
+box.innerHTML=i
+
+heat.appendChild(box)
+
+}
+
+}
+
+render()
+
+</script>
+
+</body>
+</html>
